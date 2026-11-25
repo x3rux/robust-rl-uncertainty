@@ -11,6 +11,9 @@ rlenv/
 papers/
 logs/
 runs/*/seed*/tb/
+runs_robust/*/*/seed*/tb/
+2023B5A71089P_*/
+*.zip
 
 # LaTeX build intermediates
 *.aux

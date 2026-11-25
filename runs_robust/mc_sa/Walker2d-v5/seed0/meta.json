@@ -1,0 +1,35 @@
+{
+  "defense": "mc_sa",
+  "env": "Walker2d-v5",
+  "seed": 0,
+  "steps": 300000,
+  "train_seconds": 10047.795757770538,
+  "final_eval_mean": 2540.3612194,
+  "action_history_k": 2,
+  "defense_cfg": {
+    "uncalibrated": false,
+    "eta": 3.0,
+    "p_min": 0.08,
+    "ramp_steps": 100000,
+    "smooth_coef": 3.0,
+    "smooth_eps": 0.16
+  },
+  "sac_kwargs": {
+    "learning_rate": 0.0003,
+    "buffer_size": 1000000,
+    "learning_starts": 10000,
+    "batch_size": 256,
+    "tau": 0.005,
+    "gamma": 0.99,
+    "train_freq": 1,
+    "gradient_steps": 1,
+    "ent_coef": "auto",
+    "policy_kwargs": {
+      "net_arch": [
+        256,
+        256
+      ],
+      "use_sde": false
+    }
+  }
+}

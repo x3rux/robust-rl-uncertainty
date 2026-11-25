@@ -1,0 +1,31 @@
+{
+  "defense": "delay_sac",
+  "env": "HalfCheetah-v5",
+  "seed": 2,
+  "steps": 300000,
+  "train_seconds": 7866.3412346839905,
+  "final_eval_mean": 4931.1265076,
+  "action_history_k": 2,
+  "defense_cfg": {
+    "max_delay": 2,
+    "action_history_k": 2
+  },
+  "sac_kwargs": {
+    "learning_rate": 0.0003,
+    "buffer_size": 1000000,
+    "learning_starts": 10000,
+    "batch_size": 256,
+    "tau": 0.005,
+    "gamma": 0.99,
+    "train_freq": 1,
+    "gradient_steps": 1,
+    "ent_coef": "auto",
+    "policy_kwargs": {
+      "net_arch": [
+        256,
+        256
+      ],
+      "use_sde": false
+    }
+  }
+}

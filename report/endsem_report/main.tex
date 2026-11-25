@@ -1,0 +1,272 @@
+\documentclass{article}
+\usepackage{main}
+\usepackage[hyphens]{url}
+\usepackage{graphicx}
+\urlstyle{rm}
+\def\UrlFont{\rm}
+\usepackage{caption}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{natbib}
+\allowdisplaybreaks
+\usepackage[none]{hyphenat}
+
+\title{Robust Reinforcement Learning under Environmental Uncertainty and Adversarial Disturbances}
+\renewcommand{\undertitle}{End-Semester Project Report}
+
+\author{{Ayush Chauhan} \\
+    2023B5A71089P\\
+    Department of Computer Science
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Standard deep reinforcement learning (RL) policies are fragile under deployment distribution shifts, yet existing robust RL methods are typically trained and evaluated within a single perturbation channel in isolation (e.g., observation attacks \emph{or} physics randomization). In this project, we bridge diagnostic stress-testing with novel scientific discovery and unified robust algorithm design across two contrasting MuJoCo locomotion benchmarks: \texttt{Walker2d-v5} (an unstable biped prone to falling) and \texttt{HalfCheetah-v5} (a mechanically stable planar runner). First, using our empirical \textbf{Iso-Fragility Calibration ($\epsilon_{50}$)}, we normalize five disturbances with incompatible physical units---random Gaussian sensor noise, 10-step Critic-PGD adversarial attacks, actuation delay, body mass scaling, and ground friction scaling---onto a unified equal-difficulty scale. Second, we train four specialized single-channel robust Soft Actor-Critic (SAC) defenses (\texttt{SA-SAC}, \texttt{Delay-SAC}, \texttt{DR-SAC}, and single-trajectory \texttt{DRQ-SAC}) and construct the full calibrated \textbf{Cross-Channel Transfer Matrix} across $6{,}720$ evaluation episodes. Our experiments uncover severe \textbf{negative cross-channel transfer}, driven by a \textbf{Smoothness vs.\ Reflex Trade-off}: aggressive Lipschitz policy smoothing (\texttt{SA-SAC}) suppresses action sensitivity $\|\pi(\tilde{s}) - \pi(s)\|_2$, causing $100\%$ fall rates on slippery friction in \texttt{Walker2d-v5} and a $-22.4$ percentage-point drop under actuation delay in \texttt{HalfCheetah-v5}. Third, we introduce the \textbf{$\epsilon_{50}$-Calibrated Multi-Channel Stochastic Adversary (\texttt{MC-SA})}, which combines $\epsilon_{50}$-normalized curriculum perturbations, adaptive maximum-entropy channel sampling, action-history conditioning, and mild policy smoothing. \texttt{MC-SA} achieves the \textbf{\#1 worst-case return across both environments at both $1.0\times$ and $1.5\times\,\epsilon_{50}$}---reaching $3.3\times$ Clean SAC's mean robust return under severe $1.5\times\,\epsilon_{50}$ disturbances on \texttt{Walker2d-v5} ($0.306$ vs.\ $0.093$)---while an uncalibrated ablation collapses by $83\%\text{--}91\%$, proving that Iso-Fragility calibration is essential for stable multi-channel adversarial training.
+\end{abstract}
+
+\section{Introduction and Research Questions}
+
+Deep reinforcement learning (RL) achieves strong control performance when training and deployment environments coincide ($\mathcal{M}_{\text{test}} = \mathcal{M}_{\text{train}}$), but real-world robotic deployments violate this assumption through noisy or spoofed sensors, communication latency, payload shifts, and slippery surfaces \citep{gu2025robust}. While prior studies have established that vanilla RL policies degrade under isolated perturbations, two deeper scientific and algorithmic questions remain largely unexplored:
+
+\begin{enumerate}
+    \item \textbf{RQ1 (Diagnosis \& Iso-Fragility Calibration):} Which perturbation channel breaks a clean-trained SAC policy fastest, and how can disturbances with incompatible physical units (sensor standard deviations, discrete control steps, dimensionless mass/friction multipliers) be placed on a mathematically fair, equal-difficulty scale?
+    \item \textbf{RQ2 (Cross-Channel Interference \& Negative Transfer):} When an RL agent is trained to defend against one perturbation channel (e.g., adversarial sensor attacks), does that robustness transfer positively to unseen channels, do nothing, or \emph{actively degrade performance} (negative transfer)?
+    \item \textbf{RQ3 (Unified Multi-Channel Defense):} Can our empirical $\epsilon_{50}$ breaking points enable a single \textbf{Multi-Channel Stochastic Adversary (\texttt{MC-SA})} to achieve unified worst-case robustness across sensor, actuator, and physics channels simultaneously without collapsing training?
+\end{enumerate}
+
+Our end-semester work delivers three primary contributions that directly move beyond baseline stress-testing:
+\begin{itemize}
+    \item \textbf{Iso-Fragility Calibration ($\epsilon_{50}$):} We use the empirical $50\%$ return-loss breaking points of Clean SAC to define a unified difficulty unit ($0.5\times, 1.0\times, 1.5\times\,\epsilon_{50}$), enabling apples-to-apples cross-channel transfer measurement and balanced multi-channel training.
+    \item \textbf{Empirical Discovery of Negative Transfer \& the Smoothness--Reflex Trade-off:} Across $36$ newly trained robust SAC models ($6$ defenses $\times 2$ environments $\times 3$ seeds) and $6{,}720$ transfer episodes, we demonstrate that single-channel defenses frequently induce severe negative transfer. In particular, we reveal a monotonic inverse relationship between policy Lipschitz smoothness and bipedal balance reflexes on slippery surfaces.
+    \item \textbf{Novel Algorithm (\texttt{MC-SA}) \& Calibration Ablation:} Extending ATSA \citep{zhou2025robust} to heterogeneous physical channels, \texttt{MC-SA} achieves the highest worst-case return on both environments across moderate and severe regimes. Removing $\epsilon_{50}$ calibration causes catastrophic training collapse ($-83.2\%$ to $-90.7\%$ clean return), validating our calibration framework.
+\end{itemize}
+
+\section{Background and Related Work}
+
+\paragraph{Distributionally Robust and Adversarial MDPs.}
+Classical Robust MDPs solve $\max_\pi \min_{P \in \mathcal{U}_\rho(P_0)} J(\pi, P)$ over a transition uncertainty set $\mathcal{U}_\rho(P_0)$. While early algorithms required generative simulators, \citet{liang2024single} introduced \textbf{Distributionally Robust Q-learning (DRQ)}, solving dual $f$-divergence robust backups from a \emph{single online trajectory}. On the training-data corruption side, \citet{ye2024towards} developed uncertainty-weighted MLE achieving optimal additive regret $\tilde{\mathcal{O}}(\sqrt{T} + C)$ under adversarial transition and reward corruption.
+
+\paragraph{Observation Attacks and Stochastic Adversaries.}
+\citet{zhang2020robust} formalized the State-Adversarial MDP (SA-MDP), motivating policy smoothing regularizers that minimize action divergence $\|\pi_\theta(\tilde{s}) - \pi_\theta(s)\|_2$ under bounded sensor perturbations \citep{zhang2021robust}. \citet{pinto2017robust} introduced Robust Adversarial RL (RARL) via zero-sum min-max dynamics adversaries, and \citet{zhou2025robust} recently showed with \textbf{ATSA} that deterministic worst-case adversaries overfit to narrow attack directions, whereas maximum-entropy stochastic adversaries improve generalization.
+
+\paragraph{Multi-Channel Benchmarks.}
+\citet{gu2025robust} introduced \textbf{Robust Gymnasium}, organizing RL disruptions into observation, action, reward, and environment channels and showing that no single existing method excels across all channels. Our work directly investigates \emph{why} single-channel defenses fail across channels (negative transfer) and how $\epsilon_{50}$-calibrated stochastic adversarial training resolves multi-channel collapse.
+
+\section{Phase I Foundation: Iso-Fragility Calibration ($\epsilon_{50}$)}
+
+In our mid-semester diagnostic phase, we trained clean Soft Actor-Critic (SAC) \citep{haarnoja2018soft} agents ($256 \times 256$ MLP, $300{,}000$ steps, $3$ seeds) on two MuJoCo benchmarks with identical dimensions ($\mathcal{S} = \mathbb{R}^{17}, \mathcal{A} = [-1, 1]^6$) but contrasting stability mechanics: \texttt{Walker2d-v5} (clean return $3788.3 \pm 287.6$, control step $\Delta t = 8\text{ ms}$, terminates on falls) and \texttt{HalfCheetah-v5} (clean return $8245.5 \pm 765.0$, $\Delta t = 50\text{ ms}$, mechanically stable). Table~\ref{tab:calibration} summarizes the empirical breaking points ($\epsilon_{80}$ onset and $\epsilon_{50}$ failure) that define our Iso-Fragility calibration.
+
+\begin{table}[H]
+\centering
+\caption{Mid-Sem empirical breaking points ($\epsilon_{80}$ / $\epsilon_{50}$) of Clean SAC and resulting calibrated $1.0\times\,\epsilon_{50}$ reference levels used in Phase II and Phase III.}
+\label{tab:calibration}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Channel} & \textbf{Disturbance ($k$)} & \textbf{Walker2d ($\epsilon_{80}$ / $\epsilon_{50}$)} & \textbf{HalfCheetah ($\epsilon_{80}$ / $\epsilon_{50}$)} & \textbf{Calibrated $1.0\times$ Mapping} & \textbf{Uncalibrated Ablation} \\
+\midrule
+Sensor & \texttt{obs\_noise} & $0.24$ / $0.40\,\sigma_s$ & $0.16$ / $0.41\,\sigma_s$ & $c \cdot \epsilon_{50}^{(k)}$ & $0.50\,\sigma_s$ \\
+Sensor & \texttt{obs\_adv} (10-step PGD) & $0.09$ / $0.16\,\sigma_s$ & $0.04$ / $0.13\,\sigma_s$ & $c \cdot \epsilon_{50}^{(k)}$ & $0.50\,\sigma_s$ \\
+Actuator & \texttt{act\_delay} & $0.65$ / $1.28$ steps & $0.29$ / $0.72$ steps & $1$ step ($1.0\times$), $2$ steps ($1.5\times$) & $4$ steps \\
+Physics & \texttt{mass} (heavy) & $1.09\times$ / $1.31\times$ & $1.22\times$ / $1.67\times$ & $1 + c \cdot (\epsilon_{50}^{(k)} - 1)$ & $2.50\times$ \\
+Physics & \texttt{friction} (slippery) & $0.39\times$ / $0.22\times$ & $0.21\times$ / Never$^*$ & $\max(0.10, 1 - c \cdot (1 - \epsilon_{50}^{(k)}))$ & $0.10\times$ \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{2pt}
+{\footnotesize $^*$HalfCheetah retains $62\%$ return even at $0.1\times$ friction; we use $0.20\times$ (matching its $\epsilon_{80} = 0.21\times$ onset) as its $1.0\times$ calibrated reference.}
+\end{table}
+
+Evaluating Clean SAC at $1.0\times\,\epsilon_{50}$ yields mean retained returns of $0.551$ on \texttt{Walker2d-v5} and $0.506$ on \texttt{HalfCheetah-v5} across all five disturbances---empirically confirming that $\epsilon_{50}$ calibration equalizes difficulty across incompatible physical units.
+
+\section{Methodology: Specialized Defenses and \texttt{MC-SA}}
+
+To ensure strictly apples-to-apples comparisons, every defense retains the identical Stable-Baselines3 \citep{raffin2021stable} SAC backbone ($256 \times 256$ MLP, $\text{lr} = 3\times 10^{-4}$, $\gamma = 0.99$, $\tau = 0.005$, auto-tuned entropy, $300{,}000$ steps, $3$ seeds).
+
+\subsection{Four Specialized Single-Channel Defenses}
+\begin{enumerate}
+    \item \textbf{\texttt{SA-SAC} (Sensor Defense --- Lipschitz Policy Smoothing):} Subclasses \texttt{SAC.train()} to add a smoothness regularizer on uniform $\ell_\infty$-perturbed states $\tilde{s} = s + \delta$ ($\delta \sim \mathcal{U}[-\epsilon_s \sigma_s, \epsilon_s \sigma_s]$, $\epsilon_s = 0.15$) alongside Gaussian rollout noise ($\sigma = 0.10\,\sigma_s$):
+    \begin{equation}
+        \mathcal{L}_{\text{actor}}^{\text{SA}} = \mathbb{E}_{s \sim \mathcal{D}} \Big[\alpha \log \pi_\theta(a \mid s) - \min_{j=1,2} Q_{\phi_j}(s, a) + \lambda_{\text{smooth}} \big\| \mu_\theta(\tilde{s}) - \mu_\theta(s) \big\|_2^2 \Big], \quad \lambda_{\text{smooth}} = 10.0.
+    \end{equation}
+    \item \textbf{\texttt{Delay-SAC} (Actuator Defense --- Action-History Conditioning):} Randomizes episode actuation delay $k \sim \mathcal{U}\{0, 1, 2\}$ and augments the policy observation with the last $k_{\max} = 2$ executed actions, $\hat{s}_t = [s_t, a_{t-2}, a_{t-1}] \in \mathbb{R}^{29}$, restoring the Markov property under up to $2$-step latency.
+    \item \textbf{\texttt{DR-SAC} (Physics Defense --- Domain Randomization):} Resamples MuJoCo body mass/inertia $m \sim \mathcal{U}[0.6, 1.8]$ and sliding friction $f \sim \mathcal{U}[0.2, 2.5]$ from nominal model parameters at every episode reset.
+    \item \textbf{\texttt{DRQ-SAC} (Distributionally Robust Critic --- \citet{liang2024single}):} Subclasses \texttt{SAC.train()} to replace the standard empirical next-state Bellman target $V(s')$ with a closed-form KL-dual pessimistic worst-case target over $M = 8$ local transition perturbations $\tilde{s}'_m = s' + \delta_m$ ($\delta_0 = 0$, $\delta_{m \ge 1} \sim \mathcal{N}(0, (0.05\,\sigma_s)^2)$):
+    \begin{equation}
+        V_{\text{DR}}(s') = -\frac{1}{\beta} \log \left( \frac{1}{M} \sum_{m=1}^{M} \exp\!\big(-\beta \, V(\tilde{s}'_m)\big) \right), \quad \beta = 0.1.
+    \end{equation}
+\end{enumerate}
+
+\subsection{Novel Unified Defense: $\epsilon_{50}$-Calibrated Multi-Channel Stochastic Adversary (\texttt{MC-SA})}
+Naive multi-channel adversarial training fails because uncalibrated disturbances differ wildly in destructiveness (e.g., $4$-step delay or $0.5\,\sigma_s$ PGD immediately destroys policy gradients before basic locomotion emerges). \texttt{MC-SA} resolves this via three coupled mechanisms:
+\begin{enumerate}
+    \item \textbf{Iso-Fragility Curriculum Ramp:} Across the five channels $\mathcal{K} = \{\text{clean}, \text{obs\_adv}, \text{act\_delay}, \text{mass}, \text{friction}\}$, perturbation intensity is scaled by $\beta(t) = \min(1.0, 0.2 + 0.8 \cdot t / 100{,}000)$ multiplied by each channel's empirical $\epsilon_{50}^{(k)}$ breaking point (Table~\ref{tab:calibration}).
+    \item \textbf{Adaptive Maximum-Entropy Channel Sampler:} At the end of each episode under channel $k$, we update an exponential moving average of normalized episode return $\bar{J}_k \leftarrow (1 - \rho)\bar{J}_k + \rho \cdot \text{clip}(R_{\text{ep}} / \bar{J}_{\text{clean}}, 0, 1.2)$ ($\rho = 0.15$) and sample the next episode's channel from a floor-regularized Boltzmann distribution ($\eta = 3.0$, $p_{\min} = 0.08$):
+    \begin{equation}
+        p(k) = (1 - |\mathcal{K}| p_{\min}) \frac{\exp\!\big(\eta(1 - \bar{J}_k)\big)}{\sum_{j \in \mathcal{K}} \exp\!\big(\eta(1 - \bar{J}_j)\big)} + p_{\min}.
+    \end{equation}
+    This concentrates training budget on the agent's currently weakest channel while maintaining non-zero exploration across all channels.
+    \item \textbf{Unified Markov + Mild-Smoothness Architecture:} \texttt{MC-SA} pairs $k=2$ action-history conditioning with mild Lipschitz smoothing ($\lambda_{\text{smooth}} = 3.0$, $\epsilon_s = \epsilon_{50}^{\text{adv}}$) applied strictly to the $17$ true sensor dimensions (zero-padded on action-history dimensions so the agent's own action memory is never corrupted).
+\end{enumerate}
+
+\paragraph{Uncalibrated Ablation (\texttt{MC-SA Uncal.}).}
+To isolate the role of our Mid-Sem $\epsilon_{50}$ calibration, we train an identical multi-channel architecture and adaptive sampler using raw uncalibrated severe levels (Table~\ref{tab:calibration}, rightmost column) without curriculum scaling.
+
+\section{Experimental Protocol}
+
+All $7$ agents (\texttt{Clean SAC}, $4$ single-channel defenses, \texttt{MC-SA}, and \texttt{MC-SA Uncal.}) $\times 2$ environments $\times 3$ random seeds ($42$ policies total) are evaluated using Common Random Numbers ($10$ episodes per condition, $6{,}720$ transfer episodes total) on Clean performance plus all $5$ disturbances at three calibrated Iso-Fragility tiers: $0.5\times$ (mild), $1.0\times$ (breaking-point), and $1.5\times\,\epsilon_{50}$ (severe). For policies with action-history conditioning, \texttt{obs\_noise} and 10-step Critic-PGD \texttt{obs\_adv} perturb strictly the $17$ physical sensor dimensions. All returns are normalized by Clean SAC's clean return per environment, and cross-channel transfer is measured via the \textbf{Transfer Delta}: $\Delta(d, k') = \bar{J}(d, k') - \bar{J}(\text{Clean}, k')$.
+
+\section{Results and Scientific Discoveries}
+
+\subsection{RQ2: Cross-Channel Transfer Matrix and Negative Transfer}
+
+Tables~\ref{tab:transfer_1x} and \ref{tab:transfer_1p5x} report normalized returns at $1.0\times$ and $1.5\times\,\epsilon_{50}$, while Figures~\ref{fig:heatmap_1x} and \ref{fig:heatmap_1p5x} visualize the Transfer Delta $\Delta(d, k')$ across all channels.
+
+\begin{table}[H]
+\centering
+\caption{Calibrated Cross-Channel Transfer Matrix at $1.0\times\,\epsilon_{50}$ (mean over $3$ seeds, normalized to Clean SAC $= 1.000$). Best Mean Robust and Worst-Case per environment are in \textbf{bold}.}
+\label{tab:transfer_1x}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccccc}
+\toprule
+\textbf{Env} & \textbf{Defense} & \textbf{Clean} & \textbf{Obs Noise} & \textbf{Obs PGD} & \textbf{Act Delay} & \textbf{Heavy Mass} & \textbf{Ice Friction} & \textbf{Mean Robust} & \textbf{Worst Case} \\
+\midrule
+\texttt{Walker2d-v5} & Clean SAC & 1.000 & 0.424 & 0.558 & 0.692 & 0.587 & 0.493 & 0.551 & 0.424 \\
+ & SA-SAC (Sensor) & 0.185 & 0.157 & 0.131 & 0.108 & 0.115 & 0.086 & 0.120 & 0.086 \\
+ & Delay-SAC (Actuator) & 0.609 & 0.346 & 0.283 & 0.552 & 0.525 & 0.461 & 0.433 & 0.283 \\
+ & DR-SAC (Physics) & 0.426 & 0.561 & 0.443 & 0.514 & 0.584 & 0.544 & 0.529 & 0.443 \\
+ & DRQ-SAC (Critic) & 0.810 & 0.613 & 0.414 & 0.667 & 0.594 & 0.520 & \textbf{0.562} & 0.414 \\
+ & \textbf{MC-SA (Ours)} & 0.631 & 0.489 & 0.529 & 0.596 & 0.534 & 0.456 & 0.521 & \textbf{0.456} \\
+ & MC-SA (Uncal.\ Abl.) & 0.093 & 0.106 & 0.099 & 0.172 & 0.146 & 0.091 & 0.123 & 0.091 \\
+\midrule
+\texttt{HalfCheetah-v5} & Clean SAC & 1.000 & 0.484 & 0.436 & 0.302 & 0.486 & 0.823 & \textbf{0.506} & 0.302 \\
+ & SA-SAC (Sensor) & 0.542 & 0.401 & 0.385 & 0.077 & 0.359 & 0.584 & 0.361 & 0.077 \\
+ & Delay-SAC (Actuator) & 0.624 & 0.408 & 0.388 & 0.529 & 0.374 & 0.513 & 0.442 & 0.374 \\
+ & DR-SAC (Physics) & 0.814 & 0.478 & 0.452 & 0.262 & 0.549 & 0.630 & 0.474 & 0.262 \\
+ & DRQ-SAC (Critic) & 0.968 & 0.450 & 0.483 & 0.267 & 0.444 & 0.833 & 0.495 & 0.267 \\
+ & \textbf{MC-SA (Ours)} & 0.717 & 0.439 & 0.443 & \textbf{0.545} & 0.452 & 0.600 & 0.496 & \textbf{0.439} \\
+ & MC-SA (Uncal.\ Abl.) & 0.168 & 0.168 & 0.156 & 0.146 & 0.125 & 0.181 & 0.155 & 0.125 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Severe-Regime Transfer Matrix at $1.5\times\,\epsilon_{50}$ (normalized to Clean SAC $= 1.000$). \texttt{MC-SA} ranks \textbf{\#1 in both Mean Robust and Worst-Case return on both environments}.}
+\label{tab:transfer_1p5x}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccccc}
+\toprule
+\textbf{Env} & \textbf{Defense} & \textbf{Clean} & \textbf{Obs Noise} & \textbf{Obs PGD} & \textbf{Act Delay} & \textbf{Heavy Mass} & \textbf{Ice Friction} & \textbf{Mean Robust} & \textbf{Worst Case} \\
+\midrule
+\texttt{Walker2d-v5} & Clean SAC & 1.000 & 0.118 & 0.128 & $-0.001$ & 0.123 & 0.094 & 0.093 & $-0.001$ \\
+ & SA-SAC (Sensor) & 0.185 & 0.096 & 0.091 & $-0.001$ & 0.065 & 0.046 & 0.060 & $-0.001$ \\
+ & Delay-SAC (Actuator) & 0.609 & 0.184 & 0.160 & 0.231 & \textbf{0.467} & 0.223 & 0.253 & 0.160 \\
+ & DR-SAC (Physics) & 0.426 & 0.297 & 0.208 & 0.057 & 0.462 & \textbf{0.250} & 0.255 & 0.057 \\
+ & DRQ-SAC (Critic) & 0.810 & 0.380 & 0.189 & \textbf{0.395} & 0.278 & 0.058 & 0.260 & 0.058 \\
+ & \textbf{MC-SA (Ours)} & 0.631 & \textbf{0.395} & \textbf{0.405} & 0.342 & 0.225 & 0.165 & \textbf{0.306} & \textbf{0.165} \\
+ & MC-SA (Uncal.\ Abl.) & 0.093 & 0.115 & 0.100 & 0.179 & 0.131 & 0.083 & 0.122 & 0.083 \\
+\midrule
+\texttt{HalfCheetah-v5} & Clean SAC & 1.000 & 0.317 & 0.335 & 0.015 & 0.369 & \textbf{0.602} & 0.328 & 0.015 \\
+ & SA-SAC (Sensor) & 0.542 & 0.290 & 0.285 & 0.055 & 0.224 & 0.601 & 0.291 & 0.055 \\
+ & Delay-SAC (Actuator) & 0.624 & 0.299 & 0.311 & \textbf{0.390} & 0.247 & 0.321 & 0.313 & 0.247 \\
+ & DR-SAC (Physics) & 0.814 & \textbf{0.325} & \textbf{0.367} & 0.032 & \textbf{0.448} & 0.383 & 0.311 & 0.032 \\
+ & DRQ-SAC (Critic) & 0.968 & 0.310 & 0.343 & 0.052 & 0.344 & 0.571 & 0.324 & 0.052 \\
+ & \textbf{MC-SA (Ours)} & 0.717 & 0.321 & 0.320 & 0.322 & 0.367 & 0.449 & \textbf{0.356} & \textbf{0.320} \\
+ & MC-SA (Uncal.\ Abl.) & 0.168 & 0.164 & 0.153 & 0.085 & 0.124 & 0.156 & 0.137 & 0.085 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{../endsem_figures/transfer_heatmap_1p0x.png}
+    \caption{Cross-Channel Transfer Delta ($\Delta$ vs.\ Clean SAC, in percentage points) at $1.0\times\,\epsilon_{50}$. Red cells expose widespread negative transfer across specialized single-channel defenses.}
+    \label{fig:heatmap_1x}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{../endsem_figures/transfer_heatmap_1p5x.png}
+    \caption{Severe-regime Transfer Delta at $1.5\times\,\epsilon_{50}$. On \texttt{Walker2d-v5}, \texttt{MC-SA} achieves positive transfer across all five disturbance channels simultaneously ($+7.1$ to $+34.2$ pp).}
+    \label{fig:heatmap_1p5x}
+\end{figure}
+
+Three clear cross-channel interference phenomena emerge:
+\begin{itemize}
+    \item \textbf{Single-Channel Negative Transfer:} \texttt{Delay-SAC} delivers $+22.7$ pp on \texttt{HalfCheetah-v5} actuation delay, but induces $-31.1$ pp negative transfer on friction and $-11.2$ pp on heavy mass (and $-27.6$ pp on \texttt{Walker2d-v5} $1.0\times$ PGD). Conversely, \texttt{DR-SAC} improves heavy mass ($+6.2$ pp at $1.0\times$, $+7.9$ pp at $1.5\times$ on \texttt{HalfCheetah-v5}; $+33.8$ pp at $1.5\times$ on \texttt{Walker2d-v5}) but leaves actuation delay vulnerable ($0.057$ at $1.5\times$ on \texttt{Walker2d-v5}).
+    \item \textbf{Clean-Retention Advantage of \texttt{DRQ-SAC}:} Because single-trajectory \texttt{DRQ-SAC} operates purely on nominal rollouts via pessimistic Bellman backups, it preserves the highest clean return ($96.8\%$ on \texttt{HalfCheetah-v5}, $81.0\%$ on \texttt{Walker2d-v5}) and surprisingly strong severe-regime transfer to noise ($+26.2$ pp) and delay ($+39.6$ pp) on \texttt{Walker2d-v5}, yet remains brittle on \texttt{HalfCheetah-v5} delay ($0.267$) and \texttt{Walker2d-v5} severe ice ($0.058$).
+    \item \textbf{Asymmetric Inertia--Delay Transfer on \texttt{Walker2d-v5} ($1.5\times$):} Under severe disturbances, \texttt{Delay-SAC} transfers strongly to heavy mass ($+34.3$ pp) because predictive action-history conditioning compensates for slower heavy-limb dynamics, whereas \texttt{DR-SAC} transfers weakly to $2$-step delay ($+5.8$ pp).
+\end{itemize}
+
+\subsection{RQ2 Hypothesis A: The Smoothness vs.\ Reflex Trade-off}
+
+Figure~\ref{fig:smoothness} plots each defense's empirical policy sensitivity $\|\pi(\tilde{s}) - \pi(s)\|_2$ under $1.0\times$ PGD against \texttt{Walker2d-v5} fall rate on slippery ice and retained return on heavy mass. The left panel reveals a \textbf{strictly monotonic inverse correlation}: policies with overly suppressed sensitivity (\texttt{MC-SA Uncal.} at $0.18$ and \texttt{SA-SAC} at $0.45$) suffer a \textbf{$100\%$ fall rate} on ice and collapse on heavy mass ($11.5\%\text{--}14.6\%$ return), whereas reactive policies (\texttt{Clean}, \texttt{DR-SAC}, \texttt{DRQ-SAC}, sensitivity $0.89\text{--}0.97$) cut fall rates to $67\%\text{--}70\%$. Aggressive Lipschitz smoothing ($\lambda_{\text{smooth}} = 10.0$) suppresses the rapid torque corrections required for bipedal balance and fast delayed control (also causing $-22.4$ pp negative transfer on \texttt{HalfCheetah-v5} delay). By using mild, calibrated smoothing ($\lambda_{\text{smooth}} = 3.0$), \texttt{MC-SA} sits at the interior sweet spot (sensitivity $0.55$), preserving balance reflexes while achieving the highest severe PGD score ($0.405$, $+27.6$ pp over Clean SAC).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{../endsem_figures/smoothness_vs_reflex.png}
+    \caption{Smoothness vs.\ Reflex Trade-off on \texttt{Walker2d-v5}. Over-smoothed policies (\texttt{SA-SAC}, \texttt{Uncal.}) exhibit low sensor sensitivity but suffer $100\%$ fall rates on slippery friction and collapse under heavy loads.}
+    \label{fig:smoothness}
+\end{figure}
+
+\paragraph{Isolating True Negative Transfer via Self-Normalized Retention.}
+Because specialized defenses incur a clean-return tax (e.g., \texttt{SA-SAC} scores $0.542$ clean on \texttt{HalfCheetah-v5} and $0.185$ on \texttt{Walker2d-v5}), we also compute \emph{Self-Normalized Retention} $R_{\text{self}}(d, k') = \bar{J}(d, k') / \bar{J}(d, \text{clean})$ to separate clean under-training from pure cross-channel interference. On \texttt{HalfCheetah-v5} at $1.0\times\,\epsilon_{50}$, \texttt{SA-SAC} retains \textbf{73.9\%} of its own clean return under \texttt{obs\_noise} and \textbf{71.0\%} under 10-step PGD (far above Clean SAC's $48.4\%$ and $43.6\%$, confirming genuine sensor defense) and $107.8\%$ on low friction, yet plunges to \textbf{14.3\%} under \texttt{act\_delay} (less than half of Clean SAC's $30.2\%$ retention)---providing confounder-free proof of negative transfer from sensor smoothing to actuation latency. Similarly, \texttt{DR-SAC} exhibits an \emph{out-of-nominal shift} on \texttt{Walker2d-v5} ($137.0\%$ self-retention on $1.31\times$ heavy mass) because its uniform $\mathcal{U}[0.6, 1.8]$ training distribution is centered at $1.20\times$ mass rather than nominal $1.0\times$.
+
+\subsection{RQ3: Unified Robustness (\texttt{MC-SA}) and Necessity of $\epsilon_{50}$ Calibration}
+
+Figures~\ref{fig:pareto}, \ref{fig:learning}, and \ref{fig:weights} demonstrate the effectiveness and mechanism of \texttt{MC-SA}:
+\begin{enumerate}
+    \item \textbf{\#1 Worst-Case Frontier Across All Regimes:} In Figure~\ref{fig:pareto}, \texttt{MC-SA} achieves the highest worst-case channel return on \emph{both} environments at $1.0\times\,\epsilon_{50}$ ($45.6\%$ on \texttt{Walker2d-v5}, $43.9\%$ on \texttt{HalfCheetah-v5}, $+13.7$ pp over Clean SAC), and also ranks \#1 at $0.5\times\,\epsilon_{50}$ on \texttt{HalfCheetah-v5} ($54.5\%$ vs.\ $30.2\%$). Under severe $1.5\times\,\epsilon_{50}$ shifts (Table~\ref{tab:transfer_1p5x}), \texttt{MC-SA} ranks \textbf{\#1 in both Mean Robust and Worst-Case return} on both benchmarks, delivering $3.3\times$ Clean SAC's mean robust return on \texttt{Walker2d-v5} ($0.306$ vs.\ $0.093$) and $21\times$ Clean SAC's worst-case return on \texttt{HalfCheetah-v5} ($0.320$ vs.\ $0.015$ under $2$-step delay).
+    \item \textbf{Lowest Bipedal Fall Rates \& Seed Stability:} On \texttt{Walker2d-v5}, \texttt{MC-SA} achieves the lowest fall rate of all $7$ methods under $1.0\times$ delay ($43.3\%$ vs.\ $50.0\%$ Clean and $63.3\%$ \texttt{Delay-SAC}), $1.5\times$ $2$-step delay ($66.7\%$ vs.\ $100\%$ Clean and $93.3\%$ \texttt{Delay-SAC}), and $1.5\times$ PGD ($80.0\%$ vs.\ $100\%$ Clean). Across random seeds, \texttt{MC-SA} reduces clean-return variance by $24\times$ on \texttt{HalfCheetah-v5} ($5910.7 \pm 26.3$, $0.4\%$ CV vs.\ Clean SAC's $\pm 624.7$), whereas all robust methods exhibit higher bimodal seed variance on \texttt{Walker2d-v5} ($\pm 0.25\text{--}0.38$) due to early-termination falls within a $300\text{k}$ budget.
+    \item \textbf{Calibration Ablation Proves $\epsilon_{50}$ Prevents Collapse:} In Figure~\ref{fig:learning}, \texttt{MC-SA (Uncal.\ Abl.)} flatlines near zero throughout all $300{,}000$ steps on both environments (final clean return $9.3\%$ on \texttt{Walker2d-v5}, $16.8\%$ on \texttt{HalfCheetah-v5}), whereas calibrated \texttt{MC-SA} learns smoothly to $63.1\%$ and $71.7\%$ clean return.
+    \item \textbf{Autonomous Bottleneck Discovery:} Figure~\ref{fig:weights} shows \texttt{MC-SA}'s adaptive channel probabilities $p(k)$ over training. On \texttt{HalfCheetah-v5}, immediately after the $100\text{k}$ curriculum ramp, the adversary autonomously identifies \texttt{Act Delay} as the dominant bottleneck (mirroring our Mid-Sem Control-Frequency Paradox), boosting $p(\text{act\_delay})$ to $39\%$ before smoothly relaxing toward $29\%$ as the policy masters delayed control.
+\end{enumerate}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{../endsem_figures/pareto_clean_vs_worst.png}
+    \caption{Clean Return vs.\ Worst-Case Channel Return ($1.0\times\,\epsilon_{50}$). \texttt{MC-SA} dominates the worst-case frontier on both environments while \texttt{MC-SA (Uncal.)} collapses to the bottom-left corner.}
+    \label{fig:pareto}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{../endsem_figures/robust_learning_curves.png}
+    \caption{Clean evaluation learning curves across $300{,}000$ steps (mean $\pm$ std over $3$ seeds). Removing $\epsilon_{50}$ calibration (dashed red) causes total learning collapse on both environments.}
+    \label{fig:learning}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{../endsem_figures/mcsa_channel_weights.png}
+    \caption{Evolution of \texttt{MC-SA}'s adaptive channel sampling probabilities $p(k)$ over training. The adversary dynamically shifts probability mass toward the agent's weakest physical channel.}
+    \label{fig:weights}
+\end{figure}
+
+\section{Discussion, Limitations, and Conclusion}
+
+\paragraph{Limitations.}
+Our study trains policies for $300{,}000$ steps on two MuJoCo locomotion benchmarks; extending training to $1\text{M}$ steps or higher-dimensional tasks (e.g., \texttt{Humanoid-v5}) could further narrow the clean-return gap between \texttt{MC-SA} ($63\%\text{--}72\%$) and Clean SAC ($100\%$). Additionally, \texttt{MC-SA} switches perturbation channels at episode boundaries rather than mid-episode, and uses uniform $\ell_\infty$ rollout noise + smoothness regularization rather than online multi-step PGD during training for CPU efficiency.
+
+\paragraph{Conclusion.}
+By transforming our mid-semester diagnostic breaking points ($\epsilon_{50}$) into a unified Iso-Fragility calibration framework, we moved from measuring RL fragility to discovering \emph{why} specialized defenses fail across channels and how to overcome it. Our Cross-Channel Transfer Matrix revealed widespread negative transfer and a sharp Smoothness--Reflex trade-off, while our proposed \texttt{MC-SA} algorithm achieved the strongest worst-case robustness across sensor, actuator, and physics channels---with an ablation proving that $\epsilon_{50}$ calibration is the decisive factor preventing multi-channel training collapse.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
