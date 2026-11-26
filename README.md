@@ -25,10 +25,10 @@ Standard Deep Reinforcement Learning agents are trained and evaluated in station
 
 | Key Finding | Empirical Evidence |
 | :--- | :--- |
-| **#1 Worst-Case Robustness (`MC-SA`)** | Ranks **#1 in Worst-Case Return** on both environments at $1.0\times$ (`45.6%` / `43.9%`) and $1.5\times\,\epsilon_{50}$ (`16.5%` / `32.0%`, **$21\times$ Clean SAC** on `HalfCheetah` 2-step delay), and **#1 in Mean Robust** at $1.5\times$ (**$3.3\times$ Clean SAC** on `Walker2d`: `30.6%` vs. `9.3%`). |
-| **$\epsilon_{50}$ Calibration Prevents Collapse** | Removing $\epsilon_{50}$ calibration (`MC-SA Uncal.`) causes total training collapse (**$-90.7\%$** clean on `Walker2d`, **$-83.2\%$** on `HalfCheetah`), whereas calibrated `MC-SA` learns smoothly and cuts `HalfCheetah` seed variance by **$24\times$** (`5910.7 ± 26.3`). |
-| **Smoothness vs. Reflex Negative Transfer** | Over-smoothed `SA-SAC` ($\lambda=10$) achieves **71.0%** self-normalized PGD retention on `HalfCheetah` (vs. `43.6%` Clean), yet plunges to **14.3%** on `act_delay` (vs. `30.2%` Clean) and suffers **100%** fall rates on `Walker2d` ice. |
-| **Lowest Bipedal Fall Rates** | On `Walker2d-v5`, `MC-SA` achieves the lowest fall rate of all 7 methods under `1.0x` delay (**43.3%**), `1.5x` 2-step delay (**66.7%** vs. `100%` Clean / `93.3%` `Delay-SAC`), and `1.5x` PGD (**80.0%**). |
+| **Worst-Case Robustness (`MC-SA`)** | Ranks **#1 in Worst-Case Return** on `HalfCheetah-v5` across all tiers (`0.5x`: `54.5%`, `1.0x`: `43.9%` / per-seed `40.2% ± 2.9%`, `1.5x`: `32.0%` — **$21\times$ Clean SAC** under 2-step delay) and **#1 in Mean Robust** at `1.5x` on both envs (`Walker2d`: `30.6% ± 16.8%` vs. `9.3% ± 1.0%`, **$3.3\times$ Clean SAC**). On `Walker2d 1.0x`, `MC-SA` is statistically tied with `DR-SAC`, `DRQ-SAC`, and `Clean SAC` ($n=3$). |
+| **Naive Severe Multi-Channel Collapse** | Training with uncalibrated severe levels, no curriculum ramp, $0.5\,\sigma_s$ smoothing, and 4-step delay (`MC-SA Uncal.`) collapses (**$-90.7\%$** clean on `Walker2d`, **$-83.2\%$** on `HalfCheetah`), whereas calibrated `MC-SA` learns smoothly and achieves **$24\times$ lower clean standard deviation** on `HalfCheetah` (`5910.7 ± 26.3`, $n=3$). |
+| **Smoothness vs. Latency Negative Transfer** | After controlling for clean return via Self-Normalized Retention, Hypothesis A (smoothing hurts ice/mass) is **not supported**, whereas smoothing causes consistent **negative transfer to actuation delay** on both envs (`HalfCheetah`: **14.3%** vs. `30.2%` Clean; `Walker2d`: **58.5%** vs. `69.2%` Clean) despite `SA-SAC` retaining **71.0%** on `HalfCheetah` PGD. |
+| **Zero Added Falls Under Delay (`Walker2d`)** | While all robust `Walker2d` policies pay a clean-ground fall-rate tax (`37%–60%` vs. `6.7%` Clean at 300k steps), 1-step delay adds **no extra falls** for `MC-SA` (`43.3%` vs. `50.0%` clean) compared to **+43.3 pp** for `Clean SAC`, and 2-step delay yields `66.7%` falls vs. `100%` for `Clean SAC`. |
 
 ---
 

@@ -178,65 +178,72 @@ def fig_transfer_heatmap(delta_df: pd.DataFrame, tier: str = "1.0x"):
     plt.close(fig)
 
 
-def fig_smoothness_vs_reflex(ps: pd.DataFrame):
-    """RQ2 Hypothesis A: Policy sensitivity under obs_adv vs. Walker2d fall rate on ice/mass."""
-    w = ps[ps.env == "Walker2d-v5"]
-    if w.empty:
-        return
-    sens = w[(w.ptype == "obs_adv") & (w.tier == "1.0x")].groupby("defense").action_dev.mean()
-    ice_fall = w[(w.ptype == "friction") & (w.tier == "1.0x")].groupby("defense").fall.mean()
-    mass_ret = w[(w.ptype == "mass") & (w.tier == "1.0x")].groupby("defense").norm_ret.mean()
+def fig_smoothness_vs_latency(ps: pd.DataFrame):
+    """RQ2: Policy sensitivity under 1.0x PGD vs. Self-Normalized Retention under 1.0x act_delay.
+    Avoids clean-return confounding by normalizing each defense by its own clean return.
+    """
+    envs = [e for e in ENV_ORDER if e in ps.env.unique()]
+    fig, axes = plt.subplots(1, len(envs), figsize=(6.2 * len(envs), 4.6), squeeze=False)
 
-    defs = [d for d in DEFENSE_ORDER if d in sens.index and d in ice_fall.index]
-    if len(defs) < 2:
-        return
+    for ax, env in zip(axes[0], envs):
+        sub = ps[ps.env == env]
+        clean_ret = sub[sub.ptype == "clean"].groupby("defense").norm_ret.mean()
+        sens = sub[(sub.ptype == "obs_adv") & (sub.tier == "1.0x")].groupby("defense").action_dev.mean()
+        delay_ret = sub[(sub.ptype == "act_delay") & (sub.tier == "1.0x")].groupby("defense").norm_ret.mean()
+        self_delay = (delay_ret / clean_ret) * 100.0
 
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 4.6))
-    offsets_ice = {
-        "clean": (-42, 6),
-        "sa_sac": (7, -4),
-        "delay_sac": (-58, 6),
-        "dr_sac": (-12, 9),
-        "drq_sac": (-62, -4),
-        "mc_sa": (8, 4),
-        "mc_sa_uncal": (8, -4),
-    }
-    offsets_mass = {
-        "clean": (-42, -12),
-        "sa_sac": (8, -4),
-        "delay_sac": (-58, -12),
-        "dr_sac": (-10, 9),
-        "drq_sac": (-60, 6),
-        "mc_sa": (8, 4),
-        "mc_sa_uncal": (8, 4),
-    }
-    for d in defs:
-        c = DEFENSE_COLORS.get(d, "#333333")
-        lbl = DEFENSE_LABELS.get(d, d)
-        short = DEFENSE_SHORT.get(d, d)
-        axes[0].scatter(sens[d], ice_fall[d] * 100.0, s=115, color=c, label=lbl, zorder=4)
-        axes[0].annotate(short, (sens[d], ice_fall[d] * 100.0),
-                         textcoords="offset points", xytext=offsets_ice.get(d, (6, 4)), fontsize=9)
-        if d in mass_ret.index:
-            axes[1].scatter(sens[d], mass_ret[d] * 100.0, s=115, color=c, label=lbl, zorder=4)
-            axes[1].annotate(short, (sens[d], mass_ret[d] * 100.0),
-                             textcoords="offset points", xytext=offsets_mass.get(d, (6, 4)), fontsize=9)
+        defs = [d for d in DEFENSE_ORDER if d in sens.index and d in self_delay.index and d != "mc_sa_uncal"]
+        for d in defs:
+            c = DEFENSE_COLORS.get(d, "#333333")
+            lbl = DEFENSE_LABELS.get(d, d)
+            short = DEFENSE_SHORT.get(d, d)
+            marker = "*" if d == "mc_sa" else ("s" if d == "delay_sac" else "o")
+            size = 240 if d == "mc_sa" else 120
+            ax.scatter(sens[d], self_delay[d], s=size, marker=marker, color=c, label=lbl, zorder=4)
+            dx, dy = (7, 4)
+            if env == "HalfCheetah-v5" and d == "drq_sac":
+                dx, dy = (-52, -13)
+            elif env == "HalfCheetah-v5" and d == "clean":
+                dx, dy = (-42, 6)
+            elif env == "Walker2d-v5" and d == "drq_sac":
+                dx, dy = (-55, 6)
+            elif env == "Walker2d-v5" and d == "clean":
+                dx, dy = (-42, -12)
+            elif env == "Walker2d-v5" and d == "dr_sac":
+                dx, dy = (-48, 6)
+            ax.annotate(short, (sens[d], self_delay[d]),
+                        textcoords="offset points", xytext=(dx, dy), fontsize=9)
 
-    axes[0].set_xlim(0.10, 1.08)
-    axes[0].set_ylim(63, 105)
-    axes[1].set_xlim(0.10, 1.08)
-    axes[1].set_ylim(6, 66)
-    axes[0].set_xlabel("Policy Sensitivity $\\|\\pi(\\tilde s) - \\pi(s)\\|_2$ under 1.0x PGD")
-    axes[0].set_ylabel("Fall Rate on Slippery Friction (%)")
-    axes[0].set_title("Walker2d: Smoothness vs. Ice Reflexes")
-    axes[1].set_xlabel("Policy Sensitivity $\\|\\pi(\\tilde s) - \\pi(s)\\|_2$ under 1.0x PGD")
-    axes[1].set_ylabel("Retained Return on Heavy Mass (% Clean)")
-    axes[1].set_title("Walker2d: Smoothness vs. Heavy-Load Control")
-    axes[1].legend(fontsize=8, loc="lower right")
-    fig.suptitle("Smoothness vs. Reflex Trade-off Diagnostic (RQ2 Hypothesis A)", fontsize=13)
+        if "clean" in self_delay.index:
+            ax.axhline(self_delay["clean"], color="grey", ls=":", lw=1.0, label="Clean SAC retention")
+        ax.set_xlabel("Policy Sensitivity $\\|\\pi(\\tilde s) - \\pi(s)\\|_2$ under 1.0x PGD")
+        ax.set_ylabel("Self-Normalized Retention under 1.0x Delay (%)")
+        ax.set_title(f"{env}: Smoothness vs. Latency Retention")
+        ax.legend(fontsize=8, loc="best")
+
+    fig.suptitle(
+        "Smoothness vs. Latency Trade-off (Self-Normalized Retention; Uncal. omitted due to collapse)",
+        fontsize=12.5,
+    )
     fig.tight_layout()
-    fig.savefig(FIG / "smoothness_vs_reflex.png", dpi=180)
+    fig.savefig(FIG / "smoothness_vs_latency.png", dpi=180)
     plt.close(fig)
+
+
+def export_per_seed_summary(ps: pd.DataFrame):
+    """Export per-seed mean ± std for Mean Robust and Per-Seed Worst-Case (min over channels per seed)."""
+    rows = []
+    for tier in ("1.0x", "1.5x"):
+        sub = ps[ps.tier == tier]
+        mr = sub.groupby(["env", "defense", "seed"]).norm_ret.mean().groupby(["env", "defense"]).agg(["mean", "std"])
+        wc = sub.groupby(["env", "defense", "seed"]).norm_ret.min().groupby(["env", "defense"]).agg(["mean", "std"])
+        joined = mr.rename(columns={"mean": "mean_robust_mean", "std": "mean_robust_std"}).join(
+            wc.rename(columns={"mean": "per_seed_wc_mean", "std": "per_seed_wc_std"})
+        )
+        joined["tier"] = tier
+        rows.append(joined.reset_index())
+    out = pd.concat(rows, ignore_index=True)
+    out.to_csv(TAB / "per_seed_robust_stats.csv", index=False)
 
 
 def fig_pareto_clean_vs_worst(mean_df: pd.DataFrame):
@@ -357,7 +364,8 @@ def main():
                 print(delta_df.to_string(float_format=lambda x: f"{x:+.3f}"))
             fig_pareto_clean_vs_worst(mean_df)
 
-    fig_smoothness_vs_reflex(ps)
+    fig_smoothness_vs_latency(ps)
+    export_per_seed_summary(ps)
     fig_mcsa_channel_weights()
     fig_robust_learning_curves()
     print(f"\n[done] Figures saved to {FIG}\n       Tables  saved to {TAB}")

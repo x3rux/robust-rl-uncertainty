@@ -26,7 +26,7 @@ def build():
     imgs = {
         "hm1": b64_img("transfer_heatmap_1p0x.png"),
         "hm15": b64_img("transfer_heatmap_1p5x.png"),
-        "smooth": b64_img("smoothness_vs_reflex.png"),
+        "smooth": b64_img("smoothness_vs_latency.png"),
         "pareto": b64_img("pareto_clean_vs_worst.png"),
         "curves": b64_img("robust_learning_curves.png"),
         "weights": b64_img("mcsa_channel_weights.png"),
@@ -237,12 +237,12 @@ def build():
       <div class="card red">
         <div class="badge b-red" style="margin-bottom:8px;">Pillar 2 &bull; RQ2 Discovery</div>
         <h3>Cross-Channel Negative Transfer</h3>
-        <p>Trains 4 specialized single-channel SAC defenses and tests each across <strong>all 5 channels</strong>&mdash;uncovering the <strong>Smoothness vs. Reflex Trade-off</strong>.</p>
+        <p>Trains 4 specialized single-channel SAC defenses and tests each across <strong>all 5 channels</strong>&mdash;uncovering consistent <strong>Smoothness vs. Latency</strong> negative transfer after self-normalization.</p>
       </div>
       <div class="card green">
         <div class="badge b-green" style="margin-bottom:8px;">Pillar 3 &bull; RQ3 Algorithm</div>
         <h3>&epsilon;<sub>50</sub>-Calibrated MC-SA</h3>
-        <p>Extends ATSA (ICML 2025) to multi-channel continuous control. Achieves <strong>#1 worst-case return</strong> on both envs, while an uncalibrated ablation collapses by 83&ndash;91%.</p>
+        <p>Adaptive multi-channel stochastic curriculum extending ATSA (ICML 2025). Achieves <strong>#1 worst-case on HalfCheetah (all tiers)</strong> &amp; <strong>#1 severe mean robust on both envs</strong>.</p>
       </div>
     </div>
   </section>
@@ -267,7 +267,7 @@ def build():
       </tbody>
     </table>
     <div class="card green" style="margin-top: 16px;">
-      <p><strong>Empirical Calibration Validation:</strong> Across all 5 incompatible disturbance channels at 1.0&times; &epsilon;<sub>50</sub>, Clean SAC lands right at <strong>55.1%</strong> (Walker2d) and <strong>50.6%</strong> (HalfCheetah) mean retained return&mdash;confirming equalized difficulty.</p>
+      <p><strong>Empirical Calibration Check:</strong> At 1.0&times; &epsilon;<sub>50</sub>, Clean SAC averages <strong>55.1%</strong> (Walker2d) and <strong>50.6%</strong> (HalfCheetah)&mdash;approximately equalized on average (per-channel range 0.30&ndash;0.82 due to discrete delay steps and HalfCheetah's friction floor).</p>
     </div>
   </section>
 
@@ -295,9 +295,9 @@ def build():
         <div class="eq">m ~ U[0.6, 1.8], &nbsp;&nbsp; f ~ U[0.2, 2.5]</div>
       </div>
       <div class="card">
-        <div class="badge b-blue" style="margin-bottom:6px;">Dynamics Critic (Liang et al., ICML 2024)</div>
-        <h3>DRQ-SAC (Single-Trajectory KL-Dual)</h3>
-        <p>Subclasses <code>SAC.train()</code> with a closed-form KL-dual pessimistic Bellman backup over <em>M</em> = 8 local next-state samples:</p>
+        <div class="badge b-blue" style="margin-bottom:6px;">Motivated by Liang et al., ICML 2024</div>
+        <h3>DRQ-SAC (DRQ-Inspired Entropic-Risk Critic)</h3>
+        <p>Subclasses <code>SAC.train()</code> with a fixed-&beta; KL-dual pessimistic backup over <em>M</em> = 8 local next-observation perturbations (fixed temperature, not full dual optimization):</p>
         <div class="eq">V<sub>DR</sub>(s') = &minus;(1/&beta;) log( (1/M) &Sigma; exp(&minus;&beta; V(s' + &delta;<sub>m</sub>)) )</div>
       </div>
     </div>
@@ -327,15 +327,15 @@ def build():
     </div>
   </section>
 
-  <!-- SLIDE 7: SMOOTHNESS VS REFLEX -->
+  <!-- SLIDE 7: SMOOTHNESS VS LATENCY -->
   <section class="slide">
-    <div class="eyebrow">RQ2 Hypothesis A &bull; Novel Scientific Discovery</div>
-    <h2>The Smoothness vs. Reflex Trade-off on Bipedal Locomotion</h2>
-    <div class="fig-wrap"><img src="{imgs['smooth']}" alt="Smoothness vs Reflex" /></div>
+    <div class="eyebrow">RQ2 Hypothesis Testing &bull; Self-Normalized Retention Analysis</div>
+    <h2>Smoothness vs. Latency Trade-off (Confounder-Free Negative Transfer)</h2>
+    <div class="fig-wrap"><img src="{imgs['smooth']}" alt="Smoothness vs Latency" /></div>
     <div class="takeaway-bar">
-      <div class="card red"><p><strong>Monotonic Inverse Law:</strong> Over-smoothed policies (<code>Uncal.</code> 0.18, <code>SA-SAC</code> 0.45 sensitivity) suffer <strong>100% fall rate</strong> on ice &amp; collapse on heavy mass.</p></div>
-      <div class="card blue"><p><strong>Confounder-Free Proof (Self-Retention):</strong> On HalfCheetah, <code>SA-SAC</code> keeps <strong>71.0%</strong> of its clean score on PGD (vs. 43.6% Clean), yet plunges to <strong>14.3%</strong> on delay (vs. 30.2% Clean)!</p></div>
-      <div class="card green"><p><strong>MC-SA Sweet Spot:</strong> Mild calibrated smoothing (&lambda;=3, sensitivity 0.55) preserves reflexes while scoring <strong>#1 on severe Walker2d PGD (+27.6 pp)</strong>.</p></div>
+      <div class="card amber"><p><strong>Hypothesis A (Ice/Mass) Rejected:</strong> After self-normalization, <code>SA-SAC</code> matches/beats Clean SAC on ice &amp; mass (Walker2d raw 100% falls were clean under-training).</p></div>
+      <div class="card red"><p><strong>True Negative Transfer (Latency):</strong> On HalfCheetah, <code>SA-SAC</code> keeps <strong>71.0%</strong> on PGD (vs. 43.6% Clean), yet plunges to <strong>14.3%</strong> on delay (vs. 30.2% Clean); Walker2d: <strong>58.5% vs 69.2%</strong>.</p></div>
+      <div class="card green"><p><strong>MC-SA Breaks the Trade-off:</strong> Mild smoothing (&lambda;=3) + action-history achieves <strong>76.0% / 94.5%</strong> self-retention on 1.0&times; delay &amp; <strong>+27.6 pp</strong> on severe Walker2d PGD.</p></div>
     </div>
   </section>
 
@@ -367,25 +367,25 @@ def build():
 
   <!-- SLIDE 9: PARETO FRONTIER -->
   <section class="slide">
-    <div class="eyebrow">RQ3 Evaluation &bull; Clean vs. Worst-Case Trade-off</div>
-    <h2>MC-SA Dominates the Worst-Case Robustness Frontier on Both Envs</h2>
+    <div class="eyebrow">RQ3 Evaluation &bull; Clean vs. Worst-Case Trade-off (n = 3 Seeds)</div>
+    <h2>MC-SA Leads Worst-Case on HalfCheetah &amp; Ties Within Noise on Walker2d 1.0&times;</h2>
     <div class="fig-wrap"><img src="{imgs['pareto']}" alt="Pareto Clean vs Worst Case" /></div>
     <div class="takeaway-bar">
-      <div class="card green"><p><strong>Walker2d-v5:</strong> MC-SA hits <strong>45.6% worst-case (#1)</strong> at 63.1% clean return&mdash;beating every single-channel defense and Clean SAC (42.4%).</p></div>
-      <div class="card green"><p><strong>HalfCheetah-v5:</strong> MC-SA hits <strong>43.9% worst-case (#1, +13.7 pp over Clean)</strong> at 71.7% clean return&mdash;far ahead of Delay-SAC (37.4%) &amp; DRQ-SAC (26.7%).</p></div>
-      <div class="card red"><p><strong>Ablation Contrast:</strong> <code>MC-SA (Uncal.)</code> collapses to the bottom-left corner (9.1% / 12.5% worst-case).</p></div>
+      <div class="card green"><p><strong>HalfCheetah-v5 (Statistically Clear #1):</strong> MC-SA hits <strong>43.9%</strong> agg. / <strong>40.2% &plusmn; 2.9%</strong> per-seed worst-case (vs. Clean <strong>28.9% &plusmn; 2.9%</strong>) with <strong>24&times; lower clean std</strong>.</p></div>
+      <div class="card blue"><p><strong>Walker2d-v5 1.0&times; (Tied in Noise):</strong> MC-SA is 45.6% agg. / <strong>38.3% &plusmn; 23.1%</strong> per-seed (tied with DR-SAC 42.8% &plusmn; 25.7% &amp; Clean 38.9% &plusmn; 23.9%; still unconverged at 300k).</p></div>
+      <div class="card red"><p><strong>Naive Severe Ablation:</strong> Bundled uncalibrated severe training (<code>Uncal.</code>) collapses to the bottom-left corner (9.1% / 12.5% worst-case).</p></div>
     </div>
   </section>
 
   <!-- SLIDE 10: ABLATION & ADAPTIVE WEIGHTS -->
   <section class="slide">
     <div class="eyebrow">RQ3 Ablation &amp; Mechanism Analysis</div>
-    <h2>Why &epsilon;<sub>50</sub> Calibration Prevents Collapse &amp; How MC-SA Adapts</h2>
+    <h2>Naive Severe Collapse vs. Adaptive Multi-Channel Curriculum</h2>
     <div class="grid-2" style="align-items: center;">
       <div style="display:flex; flex-direction:column; height:100%;">
-        <h3>Learning Curves: Calibration Prevents Collapse</h3>
+        <h3>Learning Curves: Calibrated vs. Naive Severe</h3>
         <div class="fig-wrap"><img src="{imgs['curves']}" alt="Robust Learning Curves" /></div>
-        <p style="font-size:13.5px;">Uncalibrated ablation (dashed red) flatlines near zero on both envs (<strong>&minus;90.7% / &minus;83.2%</strong> clean), proving &epsilon;<sub>50</sub> calibration is essential.</p>
+        <p style="font-size:13.5px;">Naive severe multi-channel training (dashed red: raw severe levels, no ramp, 0.5&sigma; smoothing, 4-step delay) flatlines near zero (<strong>&minus;90.7% / &minus;83.2%</strong> clean).</p>
       </div>
       <div style="display:flex; flex-direction:column; height:100%;">
         <h3>Adaptive Channel Sampling Probabilities p(k)</h3>
@@ -402,19 +402,19 @@ def build():
     <div class="grid-2" style="margin-top: 8px;">
       <div class="card blue">
         <h3>1. Iso-Fragility Calibration (&epsilon;<sub>50</sub>)</h3>
-        <p>Placed 5 physically incompatible disturbances on one equal-difficulty scale (Clean SAC averages 55.1% / 50.6% at 1.0&times; &epsilon;<sub>50</sub>).</p>
+        <p>Approximately equalized 5 incompatible disturbances on average (Clean SAC averages 55.1% / 50.6% at 1.0&times;, per-channel 0.30&ndash;0.82).</p>
       </div>
       <div class="card red">
-        <h3>2. Negative Transfer &amp; Smoothness&ndash;Reflex Law</h3>
-        <p>Single-channel defenses routinely hurt unseen channels (up to &minus;31.1 pp). Aggressive policy smoothing cripples bipedal balance reflexes (100% falls on ice).</p>
+        <h3>2. Negative Transfer &amp; Rejected Hypotheses</h3>
+        <p>Ice/mass Hypothesis A &amp; mass-to-delay Hypothesis B were <strong>not supported</strong>; self-normalized analysis uncovered consistent <strong>Smoothness vs. Latency</strong> negative transfer on both envs.</p>
       </div>
       <div class="card green">
-        <h3>3. Unified MC-SA Achieves #1 Worst-Case</h3>
-        <p>Ranks <strong>#1 in Worst-Case</strong> across both envs at 1.0&times; and 1.5&times; &epsilon;<sub>50</sub>, and <strong>#1 in Mean Robust</strong> at 1.5&times; (3.3&times; Clean SAC on Walker2d).</p>
+        <h3>3. Unified MC-SA Leads Worst-Case &amp; Severe</h3>
+        <p>Ranks <strong>#1 Worst-Case on HalfCheetah</strong> across all tiers (21&times; Clean at 1.5&times;) and <strong>#1 Mean Robust at 1.5&times;</strong> on both envs (3.3&times; Clean on Walker2d), with zero added falls under 1-step delay.</p>
       </div>
       <div class="card amber">
-        <h3>4. Ablation Validates Calibration Necessity</h3>
-        <p>Removing &epsilon;<sub>50</sub> calibration causes &gt;83&ndash;91% training collapse, directly connecting our Mid-Sem diagnosis to our End-Sem algorithm.</p>
+        <h3>4. Honest Limitations &amp; Next Steps</h3>
+        <p>Single-factor &epsilon;<sub>50</sub> ablations (isolating calibration from ramp/smoothing) and 1M-step Walker2d training (to close 37&ndash;60% clean fall tax) are clear next steps.</p>
       </div>
     </div>
     <div class="card" style="margin-top: 16px; text-align:center; background:#0f172a; color:#f8fafc;">
