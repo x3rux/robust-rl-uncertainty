@@ -41,7 +41,7 @@ Standard deep reinforcement learning (RL) policies are fragile under deployment 
 Deep reinforcement learning (RL) achieves strong control performance when training and deployment environments coincide ($\mathcal{M}_{\text{test}} = \mathcal{M}_{\text{train}}$), but real-world robotic deployments violate this assumption through noisy or spoofed sensors, communication latency, payload shifts, and slippery surfaces \citep{gu2025robust}. While prior studies have established that vanilla RL policies degrade under isolated perturbations, two deeper scientific and algorithmic questions remain largely unexplored:
 
 \begin{enumerate}
-    \item \textbf{RQ1 (Diagnosis \& Iso-Fragility Calibration):} Which perturbation channel breaks a clean-trained SAC policy fastest, and how can disturbances with incompatible physical units (sensor standard deviations, discrete control steps, dimensionless mass/friction multipliers) be placed on a mathematically fair, equal-difficulty scale?
+    \item \textbf{RQ1 (Diagnosis \& Iso-Fragility Calibration):} Which perturbation channel breaks a clean-trained SAC policy fastest, and how can disturbances with incompatible physical units (sensor standard deviations, discrete control steps, dimensionless mass/friction multipliers) be placed on a comparable, approximately equal-difficulty scale?
     \item \textbf{RQ2 (Cross-Channel Interference \& Negative Transfer):} When an RL agent is trained to defend against one perturbation channel (e.g., adversarial sensor attacks), does that robustness transfer positively to unseen channels, do nothing, or \emph{actively degrade performance} (negative transfer)?
     \item \textbf{RQ3 (Unified Multi-Channel Defense):} Can our empirical $\epsilon_{50}$ breaking points enable a single \textbf{Multi-Channel Stochastic Adversary (\texttt{MC-SA})} to achieve unified worst-case robustness across sensor, actuator, and physics channels simultaneously without collapsing training?
 \end{enumerate}
@@ -62,7 +62,7 @@ Classical Robust MDPs solve $\max_\pi \min_{P \in \mathcal{U}_\rho(P_0)} J(\pi, 
 \citet{zhang2020robust} formalized the State-Adversarial MDP (SA-MDP), motivating policy smoothing regularizers that minimize action divergence $\|\pi_\theta(\tilde{s}) - \pi_\theta(s)\|_2$ under bounded sensor perturbations \citep{zhang2021robust}. \citet{pinto2017robust} introduced Robust Adversarial RL (RARL) via zero-sum min-max dynamics adversaries, and \citet{zhou2025robust} recently showed with \textbf{ATSA} that deterministic worst-case adversaries overfit to narrow attack directions, whereas maximum-entropy stochastic adversaries improve generalization.
 
 \paragraph{Multi-Channel Benchmarks.}
-\citet{gu2025robust} introduced \textbf{Robust Gymnasium}, organizing RL disruptions into observation, action, reward, and environment channels and showing that no single existing method excels across all channels. Our work directly investigates \emph{why} single-channel defenses fail across channels (negative transfer) and how $\epsilon_{50}$-calibrated stochastic adversarial training resolves multi-channel collapse.
+\citet{gu2025robust} introduced \textbf{Robust Gymnasium}, organizing RL disruptions into observation, action, reward, and environment channels and showing that no single existing method excels across all channels. Our work directly investigates \emph{when} single-channel defenses fail across channels (negative transfer) and whether an $\epsilon_{50}$-calibrated adaptive multi-channel curriculum can train a single policy robust across all channels.
 
 \section{Phase I Foundation: Iso-Fragility Calibration ($\epsilon_{50}$)}
 
@@ -166,7 +166,7 @@ Tables~\ref{tab:transfer_1x} and \ref{tab:transfer_1p5x} report normalized retur
 
 \begin{table}[H]
 \centering
-\caption{Severe-Regime Transfer Matrix at $1.5\times\,\epsilon_{50}$ (normalized to Clean SAC $= 1.000$). \texttt{MC-SA} ranks \textbf{\#1 in both Mean Robust and Worst-Case return on both environments}.}
+\caption{Severe-Regime Transfer Matrix at $1.5\times\,\epsilon_{50}$ (normalized to Clean SAC $= 1.000$). \texttt{MC-SA} ranks \textbf{\#1 in Mean Robust return on both environments} and \#1 in aggregate Worst-Case (clearly on \texttt{HalfCheetah-v5}; on \texttt{Walker2d-v5} within noise of \texttt{Delay-SAC}, $0.165$ vs.\ $0.160$).}
 \label{tab:transfer_1p5x}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{llcccccccc}
@@ -210,7 +210,7 @@ Tables~\ref{tab:transfer_1x} and \ref{tab:transfer_1p5x} report normalized retur
 Three clear cross-channel interference phenomena emerge:
 \begin{itemize}
     \item \textbf{Single-Channel Negative Transfer:} \texttt{Delay-SAC} delivers $+22.7$ pp on \texttt{HalfCheetah-v5} actuation delay, but induces $-31.1$ pp negative transfer on friction and $-11.2$ pp on heavy mass (and $-27.6$ pp on \texttt{Walker2d-v5} $1.0\times$ PGD). Conversely, \texttt{DR-SAC} improves heavy mass ($+6.2$ pp at $1.0\times$, $+7.9$ pp at $1.5\times$ on \texttt{HalfCheetah-v5}; $+33.8$ pp at $1.5\times$ on \texttt{Walker2d-v5}) but leaves actuation delay vulnerable ($0.057$ at $1.5\times$ on \texttt{Walker2d-v5}).
-    \item \textbf{Clean-Retention Advantage of \texttt{DRQ-SAC}:} Because single-trajectory \texttt{DRQ-SAC} operates purely on nominal rollouts via pessimistic Bellman backups, it preserves the highest clean return ($96.8\%$ on \texttt{HalfCheetah-v5}, $81.0\%$ on \texttt{Walker2d-v5}) and surprisingly strong severe-regime transfer to noise ($+26.2$ pp) and delay ($+39.6$ pp) on \texttt{Walker2d-v5}, yet remains brittle on \texttt{HalfCheetah-v5} delay ($0.267$) and \texttt{Walker2d-v5} severe ice ($0.058$).
+    \item \textbf{Clean-Retention Advantage of \texttt{DRQ-SAC}:} Because \texttt{DRQ-SAC} operates purely on nominal rollouts via pessimistic Bellman backups, it preserves the highest clean return ($96.8\%$ on \texttt{HalfCheetah-v5}, $81.0\%$ on \texttt{Walker2d-v5}) and surprisingly strong severe-regime transfer to noise ($+26.2$ pp) and delay ($+39.6$ pp) on \texttt{Walker2d-v5}, yet remains brittle on \texttt{HalfCheetah-v5} delay ($0.267$) and \texttt{Walker2d-v5} severe ice ($0.058$).
     \item \textbf{Hypothesis B Rejected (Reversed Inertia--Delay Asymmetry on \texttt{Walker2d-v5} at $1.5\times$):} Our pre-registered Hypothesis~B predicted that \texttt{DR-SAC} would transfer positively to actuation delay while \texttt{Delay-SAC} would fail on heavy mass. The data \textbf{rejects Hypothesis~B}: at $1.0\times$ neither transfers positively ($-6.2$ and $-17.8$ pp), and at $1.5\times$ the asymmetry runs in the \emph{opposite} direction---\texttt{Delay-SAC} gains $+34.3$ pp on heavy mass while \texttt{DR-SAC} gains only $+5.8$ pp on $2$-step delay (one plausible hypothesis is that action-history conditioning helps anticipate slower heavy-limb responses).
 \end{itemize}
 
@@ -269,21 +269,21 @@ Figures~\ref{fig:pareto}, \ref{fig:learning}, and \ref{fig:weights}, together wi
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{../endsem_figures/pareto_clean_vs_worst.png}
-    \caption{Clean Return vs.\ Worst-Case Channel Return ($1.0\times\,\epsilon_{50}$). \texttt{MC-SA} dominates the worst-case frontier on both environments while \texttt{MC-SA (Uncal.)} collapses to the bottom-left corner.}
+    \caption{Clean Return vs.\ Worst-Case Channel Return ($1.0\times\,\epsilon_{50}$, aggregate over seeds). \texttt{MC-SA} leads the worst-case frontier clearly on \texttt{HalfCheetah-v5}; on \texttt{Walker2d-v5} the top methods are tied within seed noise (Table~\ref{tab:per_seed_stats}), while \texttt{MC-SA (Uncal.)} collapses to the bottom-left corner.}
     \label{fig:pareto}
 \end{figure}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{../endsem_figures/robust_learning_curves.png}
-    \caption{Clean evaluation learning curves across $300{,}000$ steps (mean $\pm$ std over $3$ seeds). Removing $\epsilon_{50}$ calibration (dashed red) causes total learning collapse on both environments.}
+    \caption{Clean evaluation learning curves across $300{,}000$ steps (mean $\pm$ std over $3$ seeds). Naive uncalibrated-severe multi-channel training (dashed red: raw severe levels, no ramp, $0.5\,\sigma_s$ smoothing, $4$-step delay) collapses on both environments.}
     \label{fig:learning}
 \end{figure}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{../endsem_figures/mcsa_channel_weights.png}
-    \caption{Evolution of \texttt{MC-SA}'s adaptive channel sampling probabilities $p(k)$ over training. The adversary dynamically shifts probability mass toward the agent's weakest physical channel.}
+    \caption{Evolution of \texttt{MC-SA}'s adaptive channel sampling probabilities $p(k)$ over training. The channel bandit dynamically shifts probability mass toward the agent's weakest channel.}
     \label{fig:weights}
 \end{figure}
 
