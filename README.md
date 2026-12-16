@@ -1,80 +1,97 @@
-# Robust RL under Environmental Uncertainty and Adversarial Disturbances
+# Robust Reinforcement Learning under Environmental Uncertainty & Adversarial Disturbances
 
-**Author:** Ayush Chauhan (`2023B5A71089P`) — Department of Computer Science
+**Author:** Ayush Chauhan &nbsp;|&nbsp; **[Read the Technical Paper (`paper.pdf`)](paper.pdf)**
 
-> **Final End-Semester Deliverables:**
-> * **[End-Semester Report PDF (`endsem_report.pdf`)](endsem_report.pdf)** | [LaTeX Source (`report/endsem_report/main.tex`)](report/endsem_report/main.tex)
-> * **[End-Semester Presentation (`endsem_slides.html`)](endsem_slides.html)** *(11 self-contained slides, Base64-embedded figures)*
-> * **[Mid-Semester Report (`midsem_report.pdf`)](midsem_report.pdf)** | [Mid-Semester Slides (`presentation/slides.md`)](presentation/slides.md)
+An empirical and algorithmic study of continuous-control reinforcement learning under multi-channel deployment shifts—spanning **white-box adversarial sensor attacks (PGD)**, **Gaussian sensor noise**, **actuation latency**, and **rigid-body physics shifts (mass & friction)**—on MuJoCo locomotion (`Walker2d-v5` and `HalfCheetah-v5`).
 
 ---
 
-## Project Overview & Research Questions
+## Highlights & Key Contributions
 
-Standard Deep Reinforcement Learning agents are trained and evaluated in stationary, noise-free environments ($\mathcal{M}_{\mathrm{test}} = \mathcal{M}_{\mathrm{train}}$). Across two contrasting MuJoCo locomotion benchmarks—**`Walker2d-v5`** (an unstable biped vulnerable to falling, $\Delta t = 8\text{ ms}$) and **`HalfCheetah-v5`** (a mechanically stable planar runner, $\Delta t = 50\text{ ms}$)—this project investigates three core questions:
-
-1. **RQ1 — Diagnosis & Iso-Fragility Calibration ($\epsilon_{50}$):** Quantify exact $50\%$ return-loss breaking points ($\epsilon_{50}$) of Clean SAC across 5 disturbances with incompatible physical units (`obs_noise`, 10-step Critic-PGD `obs_adv`, `act_delay`, `mass`, `friction`) to establish a unified equal-difficulty unit.
-2. **RQ2 — Cross-Channel Interference & Negative Transfer:** Train 4 specialized single-channel SAC defenses (`SA-SAC`, `Delay-SAC`, `DR-SAC`, single-trajectory `DRQ-SAC`) and evaluate every defense across *all 5 channels* (`6,720` transfer episodes) to measure cross-channel transfer $\Delta(d, k')$ and test the **Smoothness vs. Reflex Trade-off**.
-3. **RQ3 — Unified Defense (`MC-SA`):** Introduce the **$\epsilon_{50}$-Calibrated Multi-Channel Stochastic Adversary (`MC-SA`)**, combining $\epsilon_{50}$-scaled curriculum perturbations, adaptive max-entropy channel sampling $p(k) \propto \exp(\eta(1 - \bar{J}_k))$, action-history conditioning, and mild Lipschitz smoothing—benchmarked against an **Uncalibrated Ablation (`MC-SA Uncal.`)**.
+1. **Iso-Fragility Calibration ($\epsilon_{50}$):** Empirically maps five disturbances with incompatible physical units (state standard deviations $\sigma_s$, integer control steps, dimensionless mass/friction multipliers) onto a common difficulty scale ($0.5\times, 1.0\times, 1.5\times\,\epsilon_{50}$) anchored to Clean SAC's $50\%$ return-loss breaking points.
+2. **Cross-Channel Transfer & Negative Transfer Benchmark:** Evaluates **42 trained SAC policies** across **6,720 transfer episodes**, separating clean-performance tax from cross-channel interference via *Self-Normalized Retention*. Uncovers consistent **Smoothness-to-Latency Negative Transfer** across both benchmarks (`SA-SAC` retains `71.0%` under 10-step PGD on `HalfCheetah-v5`, yet drops to `14.3%` under 1-step delay vs. `30.2%` for Clean SAC).
+3. **$\epsilon_{50}$-Calibrated Multi-Channel Stochastic Adversary (`MC-SA`):** Combines an adaptive maximum-entropy channel bandit $p(k) \propto \exp(\eta(1 - \bar{J}_k)) + p_{\min}$, an $\epsilon_{50}$-scaled curriculum ramp, Markov action-history conditioning ($\mathbb{R}^{17} \to \mathbb{R}^{29}$), and zero-padded sensor-only Lipschitz smoothing (`SmoothSAC`).
 
 ---
 
-## Headline Results
+## Main Results
 
-![Cross-Channel Transfer Heatmap (1.5x Severe)](report/endsem_figures/transfer_heatmap_1p5x.png)
+### 1. Cross-Channel Transfer Matrix (Severe $1.5\times\,\epsilon_{50}$ Regime)
+![Cross-Channel Transfer Heatmap (1.5x Severe)](report/transfer_figures/transfer_heatmap_1p5x.png)
 
-| Key Finding | Empirical Evidence |
+| Quantitative Finding | Empirical Result (`3` Seeds, `300k` Steps) |
 | :--- | :--- |
-| **Worst-Case Robustness (`MC-SA`)** | Ranks **#1 in Worst-Case Return** on `HalfCheetah-v5` across all tiers (`0.5x`: `54.5%`, `1.0x`: `43.9%` / per-seed `40.2% ± 2.9%`, `1.5x`: `32.0%` — **$21\times$ Clean SAC** under 2-step delay) and **#1 in Mean Robust** at `1.5x` on both envs (`Walker2d`: `30.6% ± 16.8%` vs. `9.3% ± 1.0%`, **$3.3\times$ Clean SAC**). On `Walker2d 1.0x`, `MC-SA` is statistically tied with `DR-SAC`, `DRQ-SAC`, and `Clean SAC` ($n=3$). |
-| **Naive Severe Multi-Channel Collapse** | Training with uncalibrated severe levels, no curriculum ramp, $0.5\,\sigma_s$ smoothing, and 4-step delay (`MC-SA Uncal.`) collapses (**$-90.7\%$** clean on `Walker2d`, **$-83.2\%$** on `HalfCheetah`), whereas calibrated `MC-SA` learns smoothly and achieves **$24\times$ lower clean standard deviation** on `HalfCheetah` (`5910.7 ± 26.3`, $n=3$). |
-| **Smoothness vs. Latency Negative Transfer** | After controlling for clean return via Self-Normalized Retention, Hypothesis A (smoothing hurts ice/mass) is **not supported**, whereas smoothing causes consistent **negative transfer to actuation delay** on both envs (`HalfCheetah`: **14.3%** vs. `30.2%` Clean; `Walker2d`: **58.5%** vs. `69.2%` Clean) despite `SA-SAC` retaining **71.0%** on `HalfCheetah` PGD. |
-| **Zero Added Falls Under Delay (`Walker2d`)** | While all robust `Walker2d` policies pay a clean-ground fall-rate tax (`37%–60%` vs. `6.7%` Clean at 300k steps), 1-step delay adds **no extra falls** for `MC-SA` (`43.3%` vs. `50.0%` clean) compared to **+43.3 pp** for `Clean SAC`, and 2-step delay yields `66.7%` falls vs. `100%` for `Clean SAC`. |
+| **Worst-Case Robustness (`MC-SA`)** | Ranks **#1 in Worst-Case Return** on `HalfCheetah-v5` across all severity tiers (`0.5x`: `54.5%`, `1.0x`: per-seed `40.2% ± 2.9%` vs. `28.9% ± 2.9%` Clean SAC, `1.5x`: `32.0%` vs. `1.5%` Clean SAC under 2-step delay) and **#1 in Mean Robust Return** at `1.5x` on both benchmarks (`Walker2d-v5`: `30.6% ± 16.8%` vs. `9.3% ± 1.0%`, **$3.3\times$ Clean SAC**). |
+| **Smoothness vs. Latency Trade-off** | Aggressive Lipschitz smoothing (`SA-SAC`, $\lambda=10$) hurts delayed-actuation retention on both `HalfCheetah-v5` (**14.3%** vs. `30.2%` Clean) and `Walker2d-v5` (**58.5%** vs. `69.2%` Clean); `MC-SA` ($\lambda=3$ + action history) restores latency retention to **76.0%** and **94.5%**. |
+| **Adaptive Bottleneck Discovery** | Without manual channel weights, `MC-SA`'s bandit autonomously identifies `Act Delay` as `HalfCheetah-v5`'s primary bottleneck ($50\text{ ms}$ control interval), allocating up to **39%** episode probability before relaxing as delayed control improves. |
+| **Naive Multi-Channel Collapse** | Bundled uncalibrated-severe multi-channel training (`MC-SA Uncal.`) collapses on both tasks (**$-90.7\%$** and **$-83.2\%$** clean return), whereas calibrated `MC-SA` trains smoothly with **$24\times$ smaller clean seed std** on `HalfCheetah-v5` (`5910.7 ± 26.3`). |
+
+### 2. Smoothness vs. Latency & Worst-Case Pareto Frontier
+| Smoothness vs. Latency (Self-Normalized) | Clean vs. Worst-Case Frontier ($1.0\times\,\epsilon_{50}$) |
+| :---: | :---: |
+| ![Smoothness vs Latency](report/transfer_figures/smoothness_vs_latency.png) | ![Pareto Frontier](report/transfer_figures/pareto_clean_vs_worst.png) |
+
+### 3. Adaptive Channel Bandit Weights & Learning Curves
+| `MC-SA` Adaptive Channel Probabilities $p(k)$ | Clean Evaluation Learning Curves |
+| :---: | :---: |
+| ![MC-SA Weights](report/transfer_figures/mcsa_channel_weights.png) | ![Learning Curves](report/transfer_figures/robust_learning_curves.png) |
+
+---
+
+## Implemented Algorithms (PyTorch / Stable-Baselines3 SAC Backbone)
+
+All methods share the identical `256×256` MLP Soft Actor-Critic backbone (`lr = 3e-4`, `gamma = 0.99`, `tau = 0.005`, auto-tuned entropy, `300,000` environment steps):
+
+| Method | Targeted Channel | Architectural / Objective Modification |
+| :--- | :--- | :--- |
+| **`Clean SAC`** | Nominal | Standard SAC trained on unperturbed MuJoCo dynamics. |
+| **`SA-SAC`** | Sensor (`obs_noise`, `obs_adv`) | Subclasses `SAC.train()` (`SmoothSAC`) adding $\lambda \|\mu_\theta(s+\delta) - \mu_\theta(s)\|_2^2$ ($\lambda=10$) + rollout Gaussian noise. |
+| **`DRQ-SAC`** | Dynamics Critic | Subclasses `SAC.train()` (`DRQSAC`) with a fixed-$\beta$ KL-dual entropic-risk soft-min over $M=8$ local next-state perturbations (inspired by Liang et al., ICML 2024). |
+| **`Delay-SAC`** | Actuator (`act_delay`) | Augments observations with $k=2$ past actions ($[s_t, a_{t-2}, a_{t-1}] \in \mathbb{R}^{29}$) under randomized delay $k \in \{0,1,2\}$. |
+| **`DR-SAC`** | Physics (`mass`, `friction`) | Episode-level Domain Randomization over body mass $\mathcal{U}[0.6, 1.8]$ and sliding friction $\mathcal{U}[0.2, 2.5]$. |
+| **`MC-SA` (Ours)** | **Unified (All Channels)** | Adaptive max-entropy channel bandit + $\epsilon_{50}$ curriculum ramp + $\mathbb{R}^{29}$ action-history + zero-padded sensor-only `SmoothSAC` ($\lambda=3$). |
 
 ---
 
 ## Repository Structure
 
 ```text
-├── endsem_report.pdf              # Compiled End-Semester LaTeX Report (PDF)
-├── endsem_slides.html             # Self-contained End-Semester HTML Presentation
-├── midsem_report.pdf              # Mid-Semester Report (PDF)
+├── paper.pdf                      # Compiled Technical Paper (LaTeX PDF)
+├── paper/                         # LaTeX source (main.tex, main.sty, references.bib)
 ├── src/
-│   ├── train.py                   # Phase I: Clean SAC baseline training
-│   ├── perturbations.py           # 5-channel perturbation suite (incl. 10-step Critic-PGD)
-│   ├── evaluate.py / analyze.py   # Phase I stress-testing & breaking-point analysis
-│   ├── robust_utils.py            # Iso-Fragility calibration, wrappers, SmoothSAC, DRQSAC
-│   ├── train_robust.py            # Phase II: SA-SAC, Delay-SAC, DR-SAC, DRQ-SAC
-│   ├── train_mcsa.py              # Phase III: MC-SA & Uncalibrated Ablation
-│   ├── evaluate_transfer.py       # Calibrated 0.5x / 1.0x / 1.5x cross-channel evaluator
-│   ├── analyze_endsem.py          # Transfer matrices, self-retention & publication figures
-│   └── build_endsem_slides.py     # Self-contained HTML deck generator
+│   ├── train.py                   # Clean SAC baseline training
+│   ├── perturbations.py           # 5-channel perturbation wrappers & 10-step Critic-PGD attack
+│   ├── evaluate.py / analyze.py   # Baseline fragility sweeps & eps_50 breaking-point interpolation
+│   ├── robust_utils.py            # Iso-Fragility calibration, wrappers, SmoothSAC & DRQSAC
+│   ├── train_robust.py            # Single-channel defenses (SA-SAC, Delay-SAC, DR-SAC, DRQ-SAC)
+│   ├── train_mcsa.py              # MC-SA & Uncalibrated-Severe ablation
+│   ├── evaluate_transfer.py       # Calibrated 0.5x / 1.0x / 1.5x cross-channel transfer evaluator
+│   └── analyze_transfer.py        # Transfer matrices, self-retention, per-seed stats & figures
 ├── scripts/
-│   ├── run_all.sh                 # Mid-Semester baseline pipeline
+│   ├── run_all.sh                 # Baseline training & fragility calibration pipeline
 │   ├── run_phase1.sh              # Single-channel robust SAC batch launcher
-│   └── run_overnight.sh           # Crash-safe full End-Semester pipeline (train -> eval -> plots)
-├── report/
-│   ├── endsem_report/             # End-Sem LaTeX source (main.tex, main.sty, references.bib)
-│   ├── endsem_figures/            # High-res End-Sem plots (heatmaps, Pareto, weights, curves)
-│   └── endsem_tables/             # Transfer matrices, deltas, self-retention & per-seed CSVs
-└── results/transfer/              # Raw per-episode calibrated transfer evaluation CSVs (6,720 eps)
+│   └── run_overnight.sh           # Crash-safe full multi-channel training & evaluation pipeline
+├── runs/ & runs_robust/           # All 42 trained model checkpoints (final_model.zip) & training logs
+├── results/                       # Per-episode evaluation CSVs (eval/ & transfer/)
+└── report/                        # Generated publication figures & summary CSV tables
 ```
 
 ---
 
-## Setup & Reproduction
+## Quickstart & Reproduction
 
 ```bash
-uv venv ~/rlenv --python 3.11
-source ~/rlenv/bin/activate
-uv pip install -r requirements.txt
+python -m venv rlenv && source rlenv/bin/activate
+pip install -r requirements.txt
 
-# 1) Mid-Sem Clean SAC baselines & breaking points
+# Regenerate all transfer tables and figures directly from saved evaluation logs
+python -m src.analyze_transfer
+python -m src.analyze
+
+# Evaluate any saved checkpoint across all 5 calibrated disturbance channels
+python -m src.evaluate_transfer --defense mc_sa --env HalfCheetah-v5 --seed 0 --episodes 10
+
+# Train from scratch (1) clean baselines + breaking points, (2) all robust defenses + MC-SA
 bash scripts/run_all.sh
-
-# 2) Full End-Sem pipeline (all 6 robust defenses x 2 envs x 3 seeds -> transfer eval -> figures)
 bash scripts/run_overnight.sh
-
-# 3) Rebuild self-contained presentation & LaTeX report
-python -m src.build_endsem_slides
-cd report/endsem_report && tectonic main.tex && cp main.pdf ../../endsem_report.pdf
 ```

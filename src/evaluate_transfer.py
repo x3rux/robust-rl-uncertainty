@@ -1,5 +1,5 @@
 """
-Phase 2: Calibrated Cross-Channel Transfer Evaluation (RQ2 & RQ3).
+Calibrated Cross-Channel Robustness Transfer Evaluation.
 
 Evaluates Clean SAC and every robust defense against:
   - Clean (unperturbed)

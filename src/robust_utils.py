@@ -1,5 +1,5 @@
 """
-Shared wrappers and modified SAC algorithms for End-Semester robustness defenses:
+Shared wrappers and modified SAC algorithms for continuous-control robustness defenses:
   - SA-SAC    : SmoothSAC (Lipschitz policy smoothness regularizer + rollout obs noise)
   - Delay-SAC : RandomActionDelayWrapper + ActionHistoryWrapper (Markov state augmentation)
   - DR-SAC    : DomainRandomizationWrapper (episode-level mass & friction randomization)
@@ -23,7 +23,7 @@ from torch.nn import functional as F
 ROOT = Path(__file__).resolve().parents[1]
 
 # ----------------------------------------------------------------------------------------
-# Mid-Sem Empirical Iso-Fragility Breaking Points (eps_50: 50% return loss of Clean SAC)
+# Empirical Iso-Fragility Breaking Points (eps_50: 50% return loss of Clean SAC)
 # Source: report/tables/breaking_points.csv
 # Note: HalfCheetah-v5 friction never drops below 50% (retains 62% at 0.1x); we use 0.20x
 # (matching its eps_80 = 0.21x onset) as the calibrated 1.0x reference.
@@ -47,7 +47,7 @@ ISO_CALIBRATION = {
     },
 }
 
-# Raw uncalibrated magnitudes for the MC-SA ablation (severe Mid-Sem levels without eps_50 scaling)
+# Raw uncalibrated magnitudes for the MC-SA ablation (severe levels without eps_50 scaling)
 UNCALIBRATED_LEVELS = {
     "obs_noise": 0.50,
     "obs_adv": 0.50,
@@ -80,12 +80,12 @@ def calibrated_level(env_id: str, ptype: str, scale: float) -> float | int:
 # Shared calibration utilities
 # ----------------------------------------------------------------------------------------
 def load_clean_obs_std(env_id: str) -> np.ndarray:
-    """Average per-dimension observation std across the Mid-Sem clean SAC seeds."""
+    """Average per-dimension observation std across the clean baseline SAC seeds."""
     files = sorted((ROOT / "runs" / env_id).glob("seed*/obs_std.npy"))
     if not files:
         raise FileNotFoundError(
             f"No clean obs_std.npy found under {ROOT / 'runs' / env_id}. "
-            "Run Mid-Sem evaluation first."
+            "Run baseline evaluation (src.evaluate) first."
         )
     stds = [np.load(f) for f in files]
     return np.mean(stds, axis=0).astype(np.float32)

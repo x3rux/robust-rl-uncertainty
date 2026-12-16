@@ -1,10 +1,10 @@
 """
-Phase 3: Train our novel eps_50-Calibrated Multi-Channel Stochastic Adversary (MC-SA)
+Train the eps_50-Calibrated Multi-Channel Stochastic Adversary (MC-SA)
 and its Uncalibrated Ablation (mc_sa_uncal).
 
-Key innovations (RQ3, extending ATSA, Zhou et al., ICML 2025):
+Key mechanisms (extending ATSA, Zhou et al., ICML 2025):
   1. Iso-Fragility Calibration: Every perturbation channel k in
-     {clean, obs_adv, act_delay, mass, friction} is normalized by its Mid-Sem eps_50
+     {clean, obs_adv, act_delay, mass, friction} is normalized by its empirical eps_50
      breaking point, placing incompatible physical units on a single equal-difficulty scale.
   2. Adaptive Max-Entropy Channel Sampling: Maintains an EMA of relative episode return
      J_bar_k per channel and samples the next episode's channel from:

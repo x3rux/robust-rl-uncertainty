@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Full mid-sem pipeline: train clean SAC agents -> stress test -> figures.
+# Baseline diagnostic pipeline: train clean SAC agents -> stress test -> breaking points & figures.
 # Run from the project root inside WSL:   bash scripts/run_all.sh
 set -e
 source ~/rlenv/bin/activate

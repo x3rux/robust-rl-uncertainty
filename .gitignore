@@ -12,9 +12,8 @@ papers/
 logs/
 runs/*/seed*/tb/
 runs_robust/*/*/seed*/tb/
-2023B5A71089P_*/
 /*.zip
-2023B5A71089P_*.zip
+paper/main.pdf
 
 # LaTeX build intermediates
 *.aux

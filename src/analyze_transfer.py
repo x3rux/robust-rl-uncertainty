@@ -1,16 +1,16 @@
 """
-Phase 4: End-Semester Cross-Channel Transfer & MC-SA Analysis.
+Cross-Channel Robustness Transfer & MC-SA Analysis.
 
 Reads evaluation CSVs from results/transfer/*.csv and training logs from runs/ & runs_robust/,
-and generates publication-ready tables (report/endsem_tables/) and figures (report/endsem_figures/):
-  1. Cross-Channel Transfer Delta Heatmap (RQ2: Negative & Asymmetric Transfer)
-  2. Smoothness vs. Reflex Trade-off Diagnostic (RQ2 Hypothesis A)
-  3. Clean vs. Worst-Case Pareto Frontier (RQ3: MC-SA vs. Baselines & Uncalibrated Ablation)
+and generates publication-ready tables (report/transfer_tables/) and figures (report/transfer_figures/):
+  1. Cross-Channel Transfer Delta Heatmap (Negative & Asymmetric Transfer)
+  2. Smoothness vs. Latency Trade-off Diagnostic (Self-Normalized Retention)
+  3. Clean vs. Worst-Case Pareto Frontier (MC-SA vs. Baselines & Uncalibrated Ablation)
   4. MC-SA Adaptive Channel Probability Evolution p_t(k)
   5. Robust Learning Curves across all defenses
 
 Usage:
-    python -m src.analyze_endsem
+    python -m src.analyze_transfer
 """
 
 from __future__ import annotations
@@ -26,8 +26,8 @@ import pandas as pd
 import seaborn as sns
 
 ROOT = Path(__file__).resolve().parents[1]
-FIG = ROOT / "report" / "endsem_figures"
-TAB = ROOT / "report" / "endsem_tables"
+FIG = ROOT / "report" / "transfer_figures"
+TAB = ROOT / "report" / "transfer_tables"
 FIG.mkdir(parents=True, exist_ok=True)
 TAB.mkdir(parents=True, exist_ok=True)
 

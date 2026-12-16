@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Crash-safe Overnight End-Semester Pipeline:
-#   1) Phase 1: Train 4 single-channel robust SAC defenses (sa_sac, delay_sac, dr_sac, drq_sac)
-#   2) Phase 3: Train MC-SA (ours) + MC-SA Uncalibrated Ablation (mc_sa_uncal)
-#   3) Phase 2: Evaluate all defenses + Clean SAC at calibrated 0.5x/1.0x/1.5x eps_50
-#   4) Phase 4: Generate all End-Sem tables and figures
+# Crash-safe Robust RL Training & Transfer Evaluation Pipeline:
+#   1) Train 4 single-channel robust SAC defenses (sa_sac, delay_sac, dr_sac, drq_sac)
+#   2) Train MC-SA + Uncalibrated Ablation (mc_sa_uncal)
+#   3) Evaluate all defenses + Clean SAC at calibrated 0.5x/1.0x/1.5x eps_50
+#   4) Generate cross-channel transfer tables and figures
 #
 # Automatically skips any (defense, env, seed) whose final_model.zip already exists,
 # so you can stop and resume safely at any time.
@@ -23,7 +23,7 @@ EVAL_EPISODES=${EVAL_EPISODES:-10}
 mkdir -p logs
 
 echo "=================================================================="
-echo " End-Sem Overnight Pipeline started at $(date)"
+echo " Robust RL Pipeline started at $(date)"
 echo " Defenses: $DEFENSES | Envs: $ENVS | Seeds: $SEEDS | Steps: $STEPS"
 echo "=================================================================="
 
@@ -64,7 +64,7 @@ done
 # Step 2: Cross-Channel Calibrated Evaluation (6 parallel jobs per defense)
 # ------------------------------------------------------------------
 echo ""
-echo ">>> [$(date +%H:%M:%S)] Starting Phase 2 Cross-Channel Evaluation"
+echo ">>> [$(date +%H:%M:%S)] Starting Cross-Channel Transfer Evaluation"
 for def in clean $DEFENSES; do
   pids=()
   for env in $ENVS; do
@@ -86,10 +86,10 @@ done
 # Step 4: Analysis & Publication Figures
 # ------------------------------------------------------------------
 echo ""
-echo ">>> [$(date +%H:%M:%S)] Generating End-Sem tables and figures"
-python -m src.analyze_endsem
+echo ">>> [$(date +%H:%M:%S)] Generating transfer tables and figures"
+python -m src.analyze_transfer
 
 echo ""
 echo "=================================================================="
-echo " End-Sem Overnight Pipeline COMPLETED at $(date)"
+echo " Robust RL Pipeline COMPLETED at $(date)"
 echo "=================================================================="

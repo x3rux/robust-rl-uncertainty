@@ -1,5 +1,5 @@
 """
-Train specialized single-channel robust SAC defenses (Phase 1).
+Train specialized single-channel robust SAC defenses.
 
 Supported defenses:
   - sa_sac    : Sensor defense (rollout obs noise + Lipschitz policy smoothness regularizer)
