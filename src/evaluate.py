@@ -3,7 +3,7 @@ Stress-test a trained agent: sweep every perturbation type over increasing inten
 and record return, episode length and policy sensitivity.
 
 Usage:
-    python -m src.evaluate --env Hopper-v5 --seed 0 --episodes 10
+    python -m src.evaluate --env Walker2d-v5 --seed 0 --episodes 10
 Output:
     results/eval/<env>_seed<seed>.csv   (one row per episode)
 """

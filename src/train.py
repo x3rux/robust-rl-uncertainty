@@ -2,7 +2,7 @@
 Train a clean (unperturbed) SAC agent on a MuJoCo task.
 
 Usage (from the project root, inside the venv):
-    python -m src.train --env Hopper-v5 --seed 0 --steps 300000
+    python -m src.train --env Walker2d-v5 --seed 0 --steps 300000
 """
 
 from __future__ import annotations
